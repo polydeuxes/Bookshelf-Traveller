@@ -39,6 +39,32 @@ class TestBookshelfAuthentication(unittest.IsolatedAsyncioTestCase):
         kwargs['transport'] = self.transport
         return self.client_type(*args, **kwargs)
 
+    async def test_invalid_scoped_token_never_uses_the_default_credential(self):
+        for token in (None, 7, b'bytes-token'):
+            with self.subTest(token=token):
+                with self.assertRaises(TypeError):
+                    with bookshelfAPI.bookshelf_token_context(token):
+                        await bookshelfAPI.bookshelf_conn('/libraries', GET=True)
+        self.assertEqual(self.requests, [])
+        await bookshelfAPI.bookshelf_conn('/libraries', GET=True)
+        self.assertEqual(self.requests[-1].headers['Authorization'],
+                         'Bearer fixture-token-not-a-secret')
+
+    async def test_invalid_nested_token_preserves_the_selected_credential(self):
+        with bookshelfAPI.bookshelf_token_context('outer-synthetic'):
+            with self.assertRaises(TypeError):
+                with bookshelfAPI.bookshelf_token_context(None):
+                    await bookshelfAPI.bookshelf_conn('/libraries', GET=True)
+            self.assertEqual(self.requests, [])
+            await bookshelfAPI.bookshelf_conn('/libraries', GET=True)
+        self.assertEqual(self.requests[-1].headers['Authorization'],
+                         'Bearer outer-synthetic')
+
+    async def test_empty_scoped_token_does_not_use_the_default_credential(self):
+        with bookshelfAPI.bookshelf_token_context(''):
+            await bookshelfAPI.bookshelf_conn('/libraries', GET=True)
+        self.assertNotIn('Authorization', self.requests[-1].headers)
+
     async def test_nested_token_scope_restores_credentials_after_exception(self):
         with bookshelfAPI.bookshelf_token_context('outer-synthetic'):
             await bookshelfAPI.bookshelf_conn('/libraries', GET=True)

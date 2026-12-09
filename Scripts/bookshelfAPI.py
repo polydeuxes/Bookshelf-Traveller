@@ -53,6 +53,8 @@ def _bookshelf_token():
 
 @contextmanager
 def bookshelf_token_context(token):
+    if not isinstance(token, str):
+        raise TypeError("API token must be a string")
     previous = _selected_api_token.set(token)
     try:
         yield
